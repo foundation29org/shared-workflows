@@ -1,0 +1,112 @@
+name: ♻️ Angular CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version used to install and build the app.
+        type: string
+        default: '22'
+      working-directory:
+        description: Directory that contains package.json and package-lock.json.
+        type: string
+        default: '.'
+      build-script:
+        description: npm script that builds the app.
+        type: string
+        default: build
+      run-lint:
+        description: Run the "lint" npm script before building.
+        type: boolean
+        default: false
+      run-test:
+        description: Run the test npm script before building. It must not need a live environment or secrets.
+        type: boolean
+        default: false
+      test-script:
+        description: npm script used when run-test is true.
+        type: string
+        default: test
+      copy-env-samples:
+        description: Copy every "*.sample" file in env-samples-dir to the same name without ".sample" (existing files are kept). Use it when environment files are gitignored and only samples are committed.
+        type: boolean
+        default: false
+      env-samples-dir:
+        description: Directory, relative to working-directory, that contains the "*.sample" environment files.
+        type: string
+        default: src/environments
+      legacy-peer-deps:
+        description: Temporary workaround that runs "npm ci --legacy-peer-deps" for unresolved peer dependency conflicts. Track the debt and remove it once dependencies are aligned.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 🅰️ Build Angular app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🟢 Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: 📦 Install dependencies
+        env:
+          LEGACY_PEER_DEPS: ${{ inputs.legacy-peer-deps }}
+        run: |
+          if [ "$LEGACY_PEER_DEPS" = "true" ]; then
+            echo "::warning title=Legacy peer deps::npm ci runs with --legacy-peer-deps. Align peer dependencies and remove this option."
+            npm ci --legacy-peer-deps
+          else
+            npm ci
+          fi
+
+      - name: 🗂️ Prepare environment files from samples
+        if: ${{ inputs.copy-env-samples }}
+        env:
+          ENV_SAMPLES_DIR: ${{ inputs.env-samples-dir }}
+        run: |
+          shopt -s nullglob
+          samples=("$ENV_SAMPLES_DIR"/*.sample)
+          if [ ${#samples[@]} -eq 0 ]; then
+            echo "::error title=No environment samples::No *.sample files found in $ENV_SAMPLES_DIR"
+            exit 1
+          fi
+          for sample in "${samples[@]}"; do
+            target="${sample%.sample}"
+            if [ -e "$target" ]; then
+              echo "Keeping existing $target"
+            else
+              cp "$sample" "$target"
+              echo "Created $target"
+            fi
+          done
+
+      - name: 🧹 Lint
+        if: ${{ inputs.run-lint }}
+        run: npm run lint
+
+      - name: 🧪 Test
+        if: ${{ inputs.run-test }}
+        env:
+          TEST_SCRIPT: ${{ inputs.test-script }}
+        run: npm run "$TEST_SCRIPT"
+
+      - name: 🏗️ Build
+        env:
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+        run: npm run "$BUILD_SCRIPT"
