@@ -46,6 +46,11 @@ jobs:
 | `run-lint` | boolean | `false` | Ejecuta `npm run lint` antes de compilar. |
 | `run-test` | boolean | `false` | Ejecuta el script de tests antes de compilar. |
 | `test-script` | string | `test` | Script de npm usado si `run-test` es `true`. |
+| `copy-env-samples` | boolean | `false` | Copia cada `*.sample` de `env-samples-dir` al mismo nombre sin `.sample` (no sobrescribe). Para repos que ignoran en git los `environment*.ts` y solo versionan las muestras. Falla si no hay muestras. |
+| `env-samples-dir` | string | `src/environments` | Carpeta (relativa a `working-directory`) con las muestras. |
+| `legacy-peer-deps` | boolean | `false` | **Parche temporal**: ejecuta `npm ci --legacy-peer-deps` y emite un aviso en cada ejecución. Úsalo solo con un conflicto de peer dependencies documentado como deuda y elimínalo al alinear las versiones. |
+
+Las muestras de entorno no deben contener secretos: el build de CI solo comprueba que la aplicación compila, no que funcione contra un entorno real.
 
 Activa `run-lint` o `run-test` solo si el script existe y funciona sin entorno desplegado, navegador visible ni secretos.
 

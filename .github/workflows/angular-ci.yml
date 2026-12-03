@@ -27,6 +27,18 @@ on:
         description: npm script used when run-test is true.
         type: string
         default: test
+      copy-env-samples:
+        description: Copy every "*.sample" file in env-samples-dir to the same name without ".sample" (existing files are kept). Use it when environment files are gitignored and only samples are committed.
+        type: boolean
+        default: false
+      env-samples-dir:
+        description: Directory, relative to working-directory, that contains the "*.sample" environment files.
+        type: string
+        default: src/environments
+      legacy-peer-deps:
+        description: Temporary workaround that runs "npm ci --legacy-peer-deps" for unresolved peer dependency conflicts. Track the debt and remove it once dependencies are aligned.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +65,36 @@ jobs:
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
       - name: 📦 Install dependencies
-        run: npm ci
+        env:
+          LEGACY_PEER_DEPS: ${{ inputs.legacy-peer-deps }}
+        run: |
+          if [ "$LEGACY_PEER_DEPS" = "true" ]; then
+            echo "::warning title=Legacy peer deps::npm ci runs with --legacy-peer-deps. Align peer dependencies and remove this option."
+            npm ci --legacy-peer-deps
+          else
+            npm ci
+          fi
+
+      - name: 🗂️ Prepare environment files from samples
+        if: ${{ inputs.copy-env-samples }}
+        env:
+          ENV_SAMPLES_DIR: ${{ inputs.env-samples-dir }}
+        run: |
+          shopt -s nullglob
+          samples=("$ENV_SAMPLES_DIR"/*.sample)
+          if [ ${#samples[@]} -eq 0 ]; then
+            echo "::error title=No environment samples::No *.sample files found in $ENV_SAMPLES_DIR"
+            exit 1
+          fi
+          for sample in "${samples[@]}"; do
+            target="${sample%.sample}"
+            if [ -e "$target" ]; then
+              echo "Keeping existing $target"
+            else
+              cp "$sample" "$target"
+              echo "Created $target"
+            fi
+          done
 
       - name: 🧹 Lint
         if: ${{ inputs.run-lint }}
