@@ -1,0 +1,71 @@
+name: ♻️ Angular CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version used to install and build the app.
+        type: string
+        default: '22'
+      working-directory:
+        description: Directory that contains package.json and package-lock.json.
+        type: string
+        default: '.'
+      build-script:
+        description: npm script that builds the app.
+        type: string
+        default: build
+      run-lint:
+        description: Run the "lint" npm script before building.
+        type: boolean
+        default: false
+      run-test:
+        description: Run the test npm script before building. It must not need a live environment or secrets.
+        type: boolean
+        default: false
+      test-script:
+        description: npm script used when run-test is true.
+        type: string
+        default: test
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 🅰️ Build Angular app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🟢 Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: 📦 Install dependencies
+        run: npm ci
+
+      - name: 🧹 Lint
+        if: ${{ inputs.run-lint }}
+        run: npm run lint
+
+      - name: 🧪 Test
+        if: ${{ inputs.run-test }}
+        env:
+          TEST_SCRIPT: ${{ inputs.test-script }}
+        run: npm run "$TEST_SCRIPT"
+
+      - name: 🏗️ Build
+        env:
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+        run: npm run "$BUILD_SCRIPT"
