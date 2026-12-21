@@ -1,0 +1,99 @@
+name: ♻️ Python CI
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version used to install and check the project.
+        type: string
+        default: '3.12'
+      working-directory:
+        description: Directory that contains the requirements file or pyproject.toml.
+        type: string
+        default: '.'
+      requirements-file:
+        description: Requirements file, relative to working-directory. Leave empty to install the project with pyproject.toml instead (pip install .).
+        type: string
+        default: requirements.txt
+      extra-install:
+        description: Extra packages installed after the project, separated by spaces (for example "pytest ruff").
+        type: string
+        default: ''
+      compile-check:
+        description: Run "python -m compileall" on every .py file. Catches syntax errors without running the code.
+        type: boolean
+        default: true
+      run-ruff:
+        description: Run "ruff check" (installs ruff if it is missing).
+        type: boolean
+        default: false
+      run-pytest:
+        description: Run pytest (installs pytest if it is missing). Tests must not need API keys, live services or secrets.
+        type: boolean
+        default: false
+      pytest-args:
+        description: Extra arguments for pytest (for example "tests -m 'not integration'").
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 🐍 Check Python project
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🐍 Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            ${{ inputs.working-directory }}/${{ inputs.requirements-file || 'pyproject.toml' }}
+
+      - name: 📦 Install dependencies
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
+          EXTRA_INSTALL: ${{ inputs.extra-install }}
+          RUN_RUFF: ${{ inputs.run-ruff }}
+          RUN_PYTEST: ${{ inputs.run-pytest }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ -n "$REQUIREMENTS_FILE" ]; then
+            python -m pip install -r "$REQUIREMENTS_FILE"
+          else
+            python -m pip install .
+          fi
+          extras="$EXTRA_INSTALL"
+          [ "$RUN_RUFF" = "true" ] && extras="$extras ruff"
+          [ "$RUN_PYTEST" = "true" ] && extras="$extras pytest"
+          if [ -n "${extras// /}" ]; then
+            # shellcheck disable=SC2086
+            python -m pip install $extras
+          fi
+
+      - name: 🔍 Compile check
+        if: ${{ inputs.compile-check }}
+        run: python -m compileall -q -x '(^|/)(\.git|\.venv|venv|node_modules)/' .
+
+      - name: 🧹 Ruff
+        if: ${{ inputs.run-ruff }}
+        run: ruff check .
+
+      - name: 🧪 Pytest
+        if: ${{ inputs.run-pytest }}
+        env:
+          PYTEST_ARGS: ${{ inputs.pytest-args }}
+        run: |
+          # shellcheck disable=SC2086
+          python -m pytest $PYTEST_ARGS
